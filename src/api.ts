@@ -3,7 +3,10 @@ const apiBaseUrl = configuredApiUrl || (import.meta.env.PROD ? 'https://arova-8e
 
 export function apiFetch(path: string, init?: RequestInit): Promise<Response> {
   if (!path.startsWith('/api/')) return fetch(path, init);
-  return fetch(`${apiBaseUrl}${path}`, { ...init, credentials: 'include' });
+  // Keep auth cookies first-party in Safari and other browsers that restrict
+  // third-party cookies. Vercel proxies /api/* to Render (see vercel.json).
+  const url = import.meta.env.PROD ? path : `${apiBaseUrl}${path}`;
+  return fetch(url, { ...init, credentials: 'include' });
 }
 
 export function apiWebSocketUrl(path: string): string {
