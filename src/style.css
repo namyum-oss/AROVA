@@ -212,6 +212,12 @@ body{background-image:radial-gradient(ellipse at 78% 7%,#eccfcdad 0,transparent 
 .reference-role-button:hover{opacity:.88}
 .reference-role-button[aria-expanded="true"]>svg{transform:rotate(180deg)}
 .reference-role-popover{position:absolute;right:0;top:calc(100% + 10px);width:276px;padding:10px;border:1px solid #ffffffdf;border-radius:18px;background:linear-gradient(145deg,#fffaf9f5,#f5e6e8ed);box-shadow:0 18px 44px #35172c35,inset 0 1px #fff;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);color:#3b1a2c}
+.reference-role-account{display:flex;align-items:center;gap:10px;padding:10px 10px 13px;margin:0 0 6px;border-bottom:1px solid #eadce0}
+.reference-role-account-avatar{width:34px;height:34px;display:grid;place-items:center;flex:none;border:1px solid #ead3dc;border-radius:50%;background:#fff9fa;color:#783653}
+.reference-role-account>span:nth-child(2)>b,.reference-role-account>span:nth-child(2)>strong,.reference-role-account>span:nth-child(2)>small{display:block}
+.reference-role-account>span:nth-child(2)>b{font-size:10px;color:#8b7580}
+.reference-role-account>span:nth-child(2)>strong{margin-top:2px;font-size:12px;overflow-wrap:anywhere}
+.reference-role-account>span:nth-child(2)>small{margin-top:2px;color:#806775;font-size:10px}
 .reference-role-popover>button{width:100%;display:flex;align-items:center;gap:11px;padding:11px;border:0;border-radius:12px;background:transparent;color:inherit;text-align:left;cursor:pointer}
 .reference-role-popover>button:hover,.reference-role-popover>button.selected{background:#ffffffbd;box-shadow:inset 0 0 0 1px #e8cfd8}
 .reference-role-popover>button>span>b,.reference-role-popover>button>span>small{display:block}
