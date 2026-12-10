@@ -10,13 +10,22 @@ AROVA is a local-first community health documentation prototype for ASHA workers
 
 ## Run locally
 
+Clone the GitHub repository and enter its folder:
+
+```sh
+git clone https://github.com/namyum-oss/AROVA.git
+cd AROVA
+```
+
+Then set up your local copy:
+
 1. Copy `.env.example` to `.env` in the project root.
-2. Add `GEMINI_API_KEY` to `.env`. Keep this file private; it is excluded from Git.
+2. Add your own `GEMINI_API_KEY` to `.env`. The API requires it to start. Keep the key private: `.env` is excluded from Git, and the key is read by the server rather than the browser.
 3. Install dependencies with `npm ci`.
 4. Start the frontend and API with `npm run dev`.
 5. Open the Vite URL printed in the terminal (usually `http://localhost:5173`) and allow microphone access when prompted.
 
-The API listens on `127.0.0.1:3001` during local development. It loads the root `.env` at startup and stops with an error if `GEMINI_API_KEY` is missing.
+The API listens on `127.0.0.1:3001` during local development. It loads the root `.env` at startup and stops with a clear error if `GEMINI_API_KEY` is missing. Gnani credentials are optional; add them to your local `.env` only if you want to use the speech features.
 
 ## Accounts and records
 
