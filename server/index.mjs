@@ -19,6 +19,7 @@ const allowedOrigins=new Set((process.env.FRONTEND_ORIGINS||process.env.FRONTEND
 allowedOrigins.add('https://arova-fbt85685p-vanilla-latte1.vercel.app');
 allowedOrigins.add('https://arova-irenvr723-vanilla-latte1.vercel.app');
 allowedOrigins.add('https://arova-jxwvgt7vr-vanilla-latte1.vercel.app');
+allowedOrigins.add('https://arova-7liyy6mxq-vanilla-latte1.vercel.app');
 const isAllowedOrigin=origin=>allowedOrigins.has(origin)||(!process.env.PORT&&/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin));
 app.use((req,res,next)=>{
  const origin=req.get('Origin');
