@@ -5,7 +5,7 @@ import { extractVisitFacts } from './report-extraction';
 import visitRequirements from '../shared/visit-requirements.json';
 import { deleteOfflineRecording, listOfflineRecordings, saveOfflineRecording, transcribeOfflineRecording } from './offline-audio';
 import type { OfflineRecording } from './offline-audio';
-import { Activity, Bell, CalendarDays, Check, ChevronDown, ChevronRight, ClipboardList, Cloud, Heart, Home, Mic, MoreHorizontal, Plus, Search, Settings, ShieldCheck, Users, Wifi, X, Trash2, Pencil, Play, Square, CircleHelp, FileText, Printer } from 'lucide-react';
+import { Activity, Bell, CalendarDays, Check, ChevronDown, ChevronRight, Cloud, Heart, Home, Mic, Plus, Search, Settings, ShieldCheck, Users, Wifi, X, Trash2, Pencil, Play, Square, FileText, Printer } from 'lucide-react';
 
 type VisitObservation={id?:string;category?:'maternal'|'child'|'general';fieldKey?:string;label:string;value:string;unit?:string;evidence:string;source?:string};
 type Visit={id:string;date:string;type:string;notes:string;transcript?:string;followup:string;patientNameSnapshot?:string;ageYearsSnapshot?:number;temperatureC?:number;completionStatus?:'draft'|'complete';observations?:VisitObservation[];aiReport?:GeminiReport};
@@ -67,12 +67,11 @@ function App(){
   let checking=false;
   let apiFailures=0;
   let networkFailures=0;
-  let networkSuccesses=0;
   const online=()=>{
     const connected=navigator.onLine;
     setBrowserOnline(connected);
-    if(!connected){networkFailures=2;networkSuccesses=0;setInternetOnline(false)}
-    else {networkFailures=0;networkSuccesses=0;void check()}
+    if(!connected){networkFailures=2;setInternetOnline(false)}
+    else {networkFailures=0;void check()}
   };
   const check=async()=>{
     if(checking||!alive)return;
@@ -94,8 +93,8 @@ function App(){
       // fallback does not delay a successful browser-side check.
       let internetReachable=false;
       try{await Promise.any([browserProbe,apiProbe]);internetReachable=true}catch{/* Both probes failed. */}
-      if(internetReachable){networkFailures=0;networkSuccesses=2;if(alive)setInternetOnline(true)}
-      else {networkSuccesses=0;networkFailures+=1;if(alive&&networkFailures>=2)setInternetOnline(false)}
+      if(internetReachable){networkFailures=0;if(alive)setInternetOnline(true)}
+      else {networkFailures+=1;if(alive&&networkFailures>=2)setInternetOnline(false)}
     }else if(alive)setInternetOnline(false);
     if(apiHealthy&&authRole==='worker'&&localStorage.getItem('arova-pending')==='1'){
       try{

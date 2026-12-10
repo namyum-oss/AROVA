@@ -478,3 +478,7 @@ body{background-image:radial-gradient(ellipse at 78% 7%,#eccfcdad 0,transparent 
 .patient-generated-vitals th{color:#806d78;background:#f8f0f2;font-weight:600}
 .patient-generated-at{margin:12px 0 0;color:#806d78!important;font-size:10px!important}
 @media(max-width:760px){.patient-generated-report{padding:14px;margin:14px 0}.patient-generated-summary{padding:10px}.patient-generated-summary p,.patient-generated-summary li{font-size:11px}}
+
+
+/* Report controls and review flags (moved from the unimported stylesheet). */
+.report-voice-controls{border-top:1px solid var(--line,#ece5eb);padding:22px 28px}.report-voice-controls h3{margin:0 0 8px}.report-voice-controls>p[aria-live]{color:#76506a;font-weight:600}.risk-flags{border-left:4px solid #bf3939;background:#fffafa}.risk-flags li b{color:#a42c2c}

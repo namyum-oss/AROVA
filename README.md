@@ -1,46 +1,75 @@
 # AROVA
 
-AROVA is a local-first healthcare documentation prototype for ASHA workers. It supports patient profiles, visit notes, reminders, local persistence, and live Gnani Prisma v3.0 speech-to-text.
+AROVA is a local-first community health documentation prototype for ASHA workers. It provides patient and household records, visit documentation, voice transcription, structured reports, follow-ups, and a read-only patient report portal.
 
-## Run it
+## Requirements
 
-1. Install Node.js 22.13 or newer (the API uses Node's built-in SQLite module).
-2. Run `npm install` once in this folder.
-3. Run `npm run dev`.
-4. Open the Vite URL shown in the terminal (usually `http://localhost:5173`).
-5. Allow microphone access when the browser asks.
+- Node.js 22.13 or newer. The API uses Node's built-in SQLite support.
+- A Gemini API key for the API server.
+- Gnani credentials are optional; they enable speech features.
 
-The dev command starts the Vite frontend and a local Express API on `127.0.0.1:3001`. Patient profiles, visits, and reminders are stored in the SQLite database at `server/arova.sqlite`. On the first API start, existing `server/data.json` data is imported into SQLite; the JSON file is retained as a backup and is no longer used for ongoing writes. The browser keeps a local copy and queues changes if the local API is unavailable, then retries when it reconnects.
+## Run locally
 
-## Gnani Prisma STT
+1. Copy `.env.example` to `.env` in the project root.
+2. Add `GEMINI_API_KEY` to `.env`. Keep this file private; it is excluded from Git.
+3. Install dependencies with `npm ci`.
+4. Start the frontend and API with `npm run dev`.
+5. Open the Vite URL printed in the terminal (usually `http://localhost:5173`) and allow microphone access when prompted.
 
-The backend `.env` contains `GNANI_API_KEY` and is excluded from Git. The frontend never receives the key. The local API proxies `/ws/stt` to Gnani's Prisma v3.0 streaming endpoint, attaching the API key server-side. The browser streams mono 16 kHz PCM frames at real-time cadence; a separate complete compressed WebM recording remains available for playback. Transcribed segments appear in visit notes and must be reviewed and corrected by the ASHA worker before saving.
+The API listens on `127.0.0.1:3001` during local development. It loads the root `.env` at startup and stops with an error if `GEMINI_API_KEY` is missing.
 
-Choose one transcription language in Settings. AROVA sends that single language code to Gnani and only adds segments whose returned detected language matches the chosen code. Browser microphone access requires a secure context (localhost works for local development). Transcription requires an internet connection and working Gnani credentials.
+## Accounts and records
 
-## Render backend
+- ASHA workers can create accounts and sign in with a username and password. Each worker's patient, visit, and reminder records are kept in their own workspace.
+- A worker can set a patient password from that patient's record. Patients sign in with their patient ID and password to view their profile and saved reports.
+- Sessions last up to 12 hours and are held in server memory; users must sign in again after the API process restarts.
+- Data is stored in SQLite at `server/arova.sqlite`. On first startup, legacy `server/data.json` records are imported into SQLite; the JSON file remains as a backup.
+- The browser keeps a local copy of worker data and queues changes while the API is unavailable, then retries synchronization after reconnection.
 
-Configure the Render web service with `npm ci` as its build command and `npm run api` as its start command. Set `GEMINI_API_KEY` in the service environment; `GNANI_API_KEY` is optional and enables speech transcription. The backend allows the Vercel frontend origin `https://arova-git-master-vanilla-latte1.vercel.app` by default; set `FRONTEND_ORIGINS` to a comma-separated list of exact origins if you use a different production domain or Vercel preview URLs. Use `/api/health` as the health-check path. The backend listens on Render's `PORT` and public interface when that variable is set, and retains the local `API_PORT` behavior otherwise.
+## Voice and report workflow
 
-The production frontend sends `/api/*` requests through the same-origin Vercel rewrite in `vercel.json` to `https://arova-8ev9.onrender.com`. This keeps authentication cookies first-party in Safari and other browsers with third-party cookie restrictions. Speech WebSocket connections use `https://arova-8ev9.onrender.com` by default; set the optional Vercel build environment variable `VITE_API_URL` if the Render service URL changes. After changing the Render URL, update both `vercel.json` and `VITE_API_URL`, then redeploy the frontend.
+- Live speech-to-text uses Gnani Prisma v3.0 when `GNANI_API_KEY` is configured and an internet connection is available.
+- If a worker records while offline, the audio is queued in browser storage and submitted for transcription when the connection returns. The transcript is then added to the corresponding visit for review.
+- Reports are generated on the server with Gemini from the visit transcript. Patient/profile identifiers are replaced locally before the transcript is sent, then restored locally in the generated report.
+- Reports contain structured visit details and are saved with the visit. Workers can review, correct by voice, read the report aloud, undo a correction, and confirm the report. Speech correction requires an internet connection and `GNANI_API_KEY`. Read-back uses the Vachana TTS endpoint and requires an internet connection plus `GNANI_TTS_API_KEY` or a key with TTS access in `GNANI_API_KEY`.
+- Transcription language is selected in Settings. Review the transcript and generated report before saving or sharing; the app does not replace clinical review.
 
-The SQLite database is stored in `server/arova.sqlite`. Render deployments need persistent storage mounted for that directory (or an external database) to retain records across restarts and deploys.
+## Configuration
 
-## Working features
+### API server
 
-- Create, search, edit, and delete patient profiles. Patient records include a dynamic checklist of blank profile fields to review.
-- Record, edit, and delete visit notes; capture name/age from the patient profile and a measured temperature (°C) in a must-check table. Temperature-missing visits save as drafts and can be completed later from the report.
-- Create, edit, and delete reminders.
-- Print-ready visit reports are generated from each saved visit and contain the saved transcript and verified profile/visit fields only.
-- Actual microphone recording, complete-recording playback, and live Prisma v3.0 speech transcription.
-- Browser online/offline status and local API connection status.
-- SQLite-backed local API storage, persistent browser cache, and automatic retry after API connectivity returns.
-- Settings for worker name and primary village.
-- Responsive dashboard, patient directory, community record counts, and reminders.
+Use the root `.env.example` as a starting point. Configure these server variables in Render:
 
-## Limits
+| Variable | Requirement | Purpose |
+| --- | --- | --- |
+| `GEMINI_API_KEY` | Required | Server-side Gemini report generation. |
+| `GEMINI_MODEL` | Optional | Selects the Gemini model; defaults to `gemini-3.8-flash`. |
+| `GNANI_API_KEY` | Optional | Gnani speech-to-text and voice corrections. |
+| `GNANI_TTS_API_KEY` | Optional | TTS credential; when omitted, the server may use `GNANI_API_KEY`. |
+| `GNANI_TTS_MODEL` | Optional | TTS model selection. |
+| `GNANI_TTS_VOICE` | Optional | Read-back voice selection. |
+| `READBACK_INCLUDE_NAME` | Optional | Whether read-back includes the patient's name; defaults to false. |
+| `FRONTEND_ORIGINS` | Optional | Comma-separated exact frontend origins, including Vercel preview origins if needed. |
 
-- Audio is sent to Gnani for transcription when you start live transcription. This was explicitly enabled for the prototype. It is not saved to the local API or attached to a saved visit.
-- Timbre text-to-speech, remote PostgreSQL synchronization, and frontend hosting are not configured. Reports are formatted saved records, not AI summaries.
-- Sample profiles are synthetic. Do not enter real patient data into this prototype.
-- The community view reports record counts only; AROVA does not diagnose or recommend treatment.
+Never add secret values to frontend variables, source files, or Git. Do not paste keys into issues or chats.
+
+### Frontend and deployment
+
+- Vercel serves the frontend and uses `vercel.json` to proxy `/api/*` requests to the Render service. This keeps API authentication cookies first-party.
+- The production frontend uses the Render URL configured in `src/api.ts`; `VITE_API_URL` is optional and is mainly used for direct speech WebSocket connections if the Render URL changes.
+- For Render, use `npm ci` as the build command and `npm run api` as the start command. The service listens on Render's `PORT`.
+- Mount persistent storage at the directory containing `server/arova.sqlite`; otherwise a restart or redeploy may remove database records.
+- After changing the Render URL, update `vercel.json` and the Vercel `VITE_API_URL` setting, then redeploy the frontend.
+
+## Development commands
+
+```sh
+npm run dev      # Start Vite and the local API
+npm test         # Run the existing API and extraction tests
+npm run build    # Type-check and build the production frontend
+npm run preview  # Preview the built frontend locally
+```
+
+## Scope and privacy
+
+AROVA is a prototype for documentation, not a diagnostic or treatment system. Generated reports must be reviewed by a qualified clinician before they are used for care decisions. Do not enter real patient information in demos or development. The community dashboard displays record activity; it does not make medical predictions.
