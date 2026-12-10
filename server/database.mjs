@@ -10,6 +10,7 @@ export function openDatabase(filename, legacyJsonPath, seed) {
     PRAGMA foreign_keys = ON;
     PRAGMA journal_mode = WAL;
     CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS worker_accounts (id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, password_salt TEXT NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS worker_credentials (id INTEGER PRIMARY KEY CHECK(id=1), username TEXT NOT NULL UNIQUE, password_salt TEXT NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS patient_credentials (patient_id TEXT PRIMARY KEY, password_salt TEXT NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS patients (
@@ -17,7 +18,7 @@ export function openDatabase(filename, legacyJsonPath, seed) {
       gender TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '',
       village TEXT NOT NULL DEFAULT '', address TEXT NOT NULL DEFAULT '',
       guardian TEXT NOT NULL DEFAULT '', relevant_info TEXT,
-      profile_type TEXT NOT NULL DEFAULT 'general', mother_id TEXT REFERENCES patients(id) DEFERRABLE INITIALLY DEFERRED
+      profile_type TEXT NOT NULL DEFAULT 'general', worker_id INTEGER REFERENCES worker_accounts(id), mother_id TEXT REFERENCES patients(id) DEFERRABLE INITIALLY DEFERRED
     );
     CREATE TABLE IF NOT EXISTS visits (
       id TEXT PRIMARY KEY, patient_id TEXT NOT NULL REFERENCES patients(id) ON DELETE CASCADE,
@@ -68,8 +69,10 @@ export function openDatabase(filename, legacyJsonPath, seed) {
     CREATE INDEX IF NOT EXISTS visits_patient_date ON visits(patient_id, date DESC);
     CREATE INDEX IF NOT EXISTS reminders_date ON reminders(date);
   `);
+  db.prepare('INSERT OR IGNORE INTO worker_accounts(id,username,password_salt,password_hash,created_at) SELECT id,username,password_salt,password_hash,created_at FROM worker_credentials').run();
   ensureColumn(db,'patients','profile_type',"TEXT NOT NULL DEFAULT 'general'");
   ensureColumn(db,'patients','mother_id','TEXT REFERENCES patients(id) DEFERRABLE INITIALLY DEFERRED');
+  ensureColumn(db,'patients','worker_id','INTEGER REFERENCES worker_accounts(id)');
   ensureColumn(db,'visits','transcript',"TEXT NOT NULL DEFAULT ''");
   ensureColumn(db,'visits','ai_report_json','TEXT');
   db.exec("UPDATE visits SET transcript=notes WHERE transcript='' AND notes<>''");
@@ -84,6 +87,9 @@ export function openDatabase(filename, legacyJsonPath, seed) {
     replaceData(db, initial);
   }
   db.prepare("INSERT OR IGNORE INTO app_meta(key,value) VALUES('data_initialized','1')").run();
+  const firstWorker=db.prepare('SELECT id FROM worker_accounts ORDER BY id LIMIT 1').get();
+  if(firstWorker)db.prepare('UPDATE patients SET worker_id=? WHERE worker_id IS NULL').run(firstWorker.id);
+  db.exec('CREATE INDEX IF NOT EXISTS patients_worker_id ON patients(worker_id)');
   seedVisitFieldRequirements(db);
   return db;
 }
@@ -145,19 +151,26 @@ function ensureColumn(db, table, column, definition) {
   if (!columns.some((item) => item.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
 }
 
-function replaceData(db, data) {
+function replaceData(db, data, workerId) {
   if (!data || !Array.isArray(data.patients) || !Array.isArray(data.reminders)) throw new Error('Invalid application data');
+  const patientIds=new Set(data.patients.map(patient=>patient?.id).filter(id=>typeof id==='string'));
+  if(data.patients.some(patient=>patient?.motherId&&!patientIds.has(patient.motherId)))throw new Error('A child profile can only link to a mother in this worker workspace.');
+  if(data.reminders.some(reminder=>!patientIds.has(reminder?.patientId)))throw new Error('A reminder can only be saved for a patient in this worker workspace.');
   db.exec('BEGIN IMMEDIATE');
   try {
-    db.exec('DELETE FROM reminders; DELETE FROM patients;');
-    const insertPatient = db.prepare(`INSERT INTO patients(id,name,age,gender,phone,village,address,guardian,relevant_info,profile_type,mother_id) VALUES(?,?,?,?,?,?,?,?,?,?,?)`);
+    if(workerId===undefined)db.exec('DELETE FROM reminders; DELETE FROM patients;');
+    else {
+      db.prepare('DELETE FROM reminders WHERE patient_id IN (SELECT id FROM patients WHERE worker_id=?)').run(workerId);
+      db.prepare('DELETE FROM patients WHERE worker_id=?').run(workerId);
+    }
+    const insertPatient = db.prepare(`INSERT INTO patients(id,name,age,gender,phone,village,address,guardian,relevant_info,profile_type,worker_id,mother_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`);
     const insertVisit = db.prepare(`INSERT INTO visits(id,patient_id,position,date,type,notes,transcript,followup,patient_name_snapshot,age_years_snapshot,temperature_c,completion_status,ai_report_json) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`);
     const insertMaternal = db.prepare('INSERT INTO maternal_profiles(patient_id,gestational_age,gravida,parity,lmp,edd,anc_visit_number,extra_fields) VALUES(?,?,?,?,?,?,?,?)');
     const insertChild = db.prepare('INSERT INTO child_profiles(patient_id,mother_id,date_of_birth,age_months,birth_weight_kg,feeding,extra_fields) VALUES(?,?,?,?,?,?,?)');
     for (const patient of data.patients) {
       if (!patient || typeof patient.id !== 'string' || typeof patient.name !== 'string' || !Number.isFinite(Number(patient.age))) throw new Error('Invalid patient record');
       const profileType=['maternal','child','general'].includes(patient.profileType)?patient.profileType:'general';
-      insertPatient.run(patient.id,patient.name,Number(patient.age),patient.gender||'',patient.phone||'',patient.village||'',patient.address||'',patient.guardian||'',patient.relevantInfo||null,profileType,null);
+      insertPatient.run(patient.id,patient.name,Number(patient.age),patient.gender||'',patient.phone||'',patient.village||'',patient.address||'',patient.guardian||'',patient.relevantInfo||null,profileType,workerId??null,null);
     }
     for (const patient of data.patients) {
       const type=['maternal','child','general'].includes(patient.profileType)?patient.profileType:'general';
@@ -204,15 +217,16 @@ function syncVisitSubtypeData(db,visitId,profileType,temperatureC) {
   }
 }
 
-export function readData(db) {
-  const patients = db.prepare('SELECT id,name,age,gender,phone,village,address,guardian,relevant_info,profile_type,mother_id FROM patients ORDER BY rowid').all().map((row) => ({
+export function readData(db, workerId) {
+  const scoped=workerId!==undefined&&workerId!==null;
+  const patients = db.prepare(`SELECT p.id,p.name,p.age,p.gender,p.phone,p.village,p.address,p.guardian,p.relevant_info,p.profile_type,p.mother_id FROM patients p ${scoped?'WHERE p.worker_id=?':''} ORDER BY p.rowid`).all(...(scoped?[workerId]:[])).map((row) => ({
     id:row.id,name:row.name,age:row.age,gender:row.gender,phone:row.phone,village:row.village,address:row.address,guardian:row.guardian,
     ...(row.relevant_info ? {relevantInfo:row.relevant_info} : {}),profileType:row.profile_type,...(row.mother_id?{motherId:row.mother_id}:{}),notes:[]
   }));
-  for (const row of db.prepare('SELECT * FROM maternal_profiles').all()) { const p=patients.find(item=>item.id===row.patient_id); if(p)p.maternalProfile={gestationalAge:row.gestational_age,gravida:row.gravida,parity:row.parity,lmp:row.lmp,edd:row.edd,ancVisitNumber:row.anc_visit_number,extraFields:JSON.parse(row.extra_fields||'{}')}; }
-  for (const row of db.prepare('SELECT * FROM child_profiles').all()) { const p=patients.find(item=>item.id===row.patient_id); if(p){p.motherId=row.mother_id||undefined;p.childProfile={dateOfBirth:row.date_of_birth,ageMonths:row.age_months,birthWeightKg:row.birth_weight_kg,feeding:row.feeding,extraFields:JSON.parse(row.extra_fields||'{}')};} }
+  for (const row of db.prepare(`SELECT m.* FROM maternal_profiles m JOIN patients p ON p.id=m.patient_id ${scoped?'WHERE p.worker_id=?':''}`).all(...(scoped?[workerId]:[]))) { const p=patients.find(item=>item.id===row.patient_id); if(p)p.maternalProfile={gestationalAge:row.gestational_age,gravida:row.gravida,parity:row.parity,lmp:row.lmp,edd:row.edd,ancVisitNumber:row.anc_visit_number,extraFields:JSON.parse(row.extra_fields||'{}')}; }
+  for (const row of db.prepare(`SELECT c.* FROM child_profiles c JOIN patients p ON p.id=c.patient_id ${scoped?'WHERE p.worker_id=?':''}`).all(...(scoped?[workerId]:[]))) { const p=patients.find(item=>item.id===row.patient_id); if(p){p.motherId=row.mother_id||undefined;p.childProfile={dateOfBirth:row.date_of_birth,ageMonths:row.age_months,birthWeightKg:row.birth_weight_kg,feeding:row.feeding,extraFields:JSON.parse(row.extra_fields||'{}')};} }
   const byId = new Map(patients.map((patient) => [patient.id,patient]));
-  const visits = db.prepare('SELECT * FROM visits ORDER BY patient_id, position').all();
+  const visits = db.prepare(`SELECT v.* FROM visits v JOIN patients p ON p.id=v.patient_id ${scoped?'WHERE p.worker_id=?':''} ORDER BY v.patient_id, v.position`).all(...(scoped?[workerId]:[]));
   for (const row of visits) byId.get(row.patient_id)?.notes.push({
     id:row.id,date:row.date,type:row.type,notes:row.transcript||row.notes,transcript:row.transcript||row.notes,followup:row.followup,
     ...(row.patient_name_snapshot ? {patientNameSnapshot:row.patient_name_snapshot} : {}),
@@ -221,11 +235,12 @@ export function readData(db) {
     ...(row.ai_report_json?{aiReport:JSON.parse(row.ai_report_json)}:{}),
     observations:db.prepare('SELECT category,field_key AS fieldKey,label,value,unit,evidence,source FROM visit_observations WHERE visit_id=?').all(row.id)
   });
-  const reminders = db.prepare('SELECT id,patient_id,date,time,type,note FROM reminders ORDER BY rowid').all().map((row) => ({id:row.id,patientId:row.patient_id,date:row.date,time:row.time,type:row.type,note:row.note}));
+  const reminders = db.prepare(`SELECT r.id,r.patient_id,r.date,r.time,r.type,r.note FROM reminders r JOIN patients p ON p.id=r.patient_id ${scoped?'WHERE p.worker_id=?':''} ORDER BY r.rowid`).all(...(scoped?[workerId]:[])).map((row) => ({id:row.id,patientId:row.patient_id,date:row.date,time:row.time,type:row.type,note:row.note}));
   return { patients, reminders };
 }
 
-export function writeData(db, data) { replaceData(db, data); }
+export function writeData(db, data, workerId) { replaceData(db, data, workerId); }
+export function assignUnownedPatientsToWorker(db, workerId) { db.prepare('UPDATE patients SET worker_id=? WHERE worker_id IS NULL').run(workerId); }
 
 export function saveAiReport(db,visitId,report,{source='generated',patch=null,correctionTranscript=null}={}){
  const result=db.prepare('UPDATE visits SET ai_report_json=? WHERE id=?').run(JSON.stringify(report),visitId);

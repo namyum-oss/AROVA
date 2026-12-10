@@ -1,6 +1,6 @@
 import { apiWebSocketUrl } from './api';
 
-export type OfflineRecording={id:string;patientId:string;visitId:string;languageCode:string;blob:Blob;createdAt:string;transcript?:string;retryAt?:number;visitType?:string;visitDate?:string;followup?:string;temperatureC?:number;patientNameSnapshot?:string;ageYearsSnapshot?:number};
+export type OfflineRecording={id:string;workerId?:string;patientId:string;visitId:string;languageCode:string;blob:Blob;createdAt:string;transcript?:string;retryAt?:number;visitType?:string;visitDate?:string;followup?:string;temperatureC?:number;patientNameSnapshot?:string;ageYearsSnapshot?:number};
 
 const databaseName='arova-offline-audio';
 const storeName='recordings';
@@ -16,9 +16,9 @@ export async function saveOfflineRecording(item:OfflineRecording):Promise<void>{
   const db=await openQueue();
   try{await new Promise<void>((resolve,reject)=>{const tx=db.transaction(storeName,'readwrite');tx.objectStore(storeName).put(item);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error||new Error('Could not save the offline recording.'));tx.onabort=()=>reject(tx.error||new Error('Offline recording save was cancelled.'))})}finally{db.close()}
 }
-export async function listOfflineRecordings():Promise<OfflineRecording[]>{
+export async function listOfflineRecordings(workerId?:string):Promise<OfflineRecording[]>{
   const db=await openQueue();
-  try{return await new Promise((resolve,reject)=>{const request=db.transaction(storeName,'readonly').objectStore(storeName).getAll();request.onsuccess=()=>resolve(request.result as OfflineRecording[]);request.onerror=()=>reject(request.error||new Error('Could not load queued audio.'))})}finally{db.close()}
+  try{return await new Promise((resolve,reject)=>{const request=db.transaction(storeName,'readonly').objectStore(storeName).getAll();request.onsuccess=()=>{const rows=request.result as OfflineRecording[];resolve(workerId?rows.filter(item=>item.workerId===workerId||(workerId==='1'&&!item.workerId)):rows)};request.onerror=()=>reject(request.error||new Error('Could not load queued audio.'))})}finally{db.close()}
 }
 export async function deleteOfflineRecording(id:string):Promise<void>{
   const db=await openQueue();

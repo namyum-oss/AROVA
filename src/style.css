@@ -267,6 +267,8 @@ body{background-image:radial-gradient(ellipse at 78% 7%,#eccfcdad 0,transparent 
 .auth-card form input:focus{border-color:#ae7591;box-shadow:0 0 0 3px #a9577c20}
 .auth-submit{width:100%;justify-content:center;margin-top:5px;padding:12px 16px}
 .auth-submit:disabled{opacity:.55;cursor:not-allowed}
+.auth-mode-toggle{display:block;margin:13px auto 0;padding:8px 10px;border:0;background:transparent;color:#752b51;font:500 12px Poppins,sans-serif;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.auth-mode-toggle:hover{color:#4e1834}
 .auth-help{color:#806b77;font-size:10px;line-height:1.5}
 .auth-error{margin:14px 0 0;padding:11px 12px;border:1px solid #e6bcbc;border-radius:11px;background:#fff2f0;color:#953c3c;font-size:11px;line-height:1.5}
 .auth-footnote{margin:16px 0 0;color:#816e78;text-align:center;font-size:10px;line-height:1.6}
